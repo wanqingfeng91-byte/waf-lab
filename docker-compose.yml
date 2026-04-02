@@ -1,0 +1,25 @@
+version: "3.9"
+
+services:
+  waf-lab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: waf-lab:v3
+    container_name: waf-lab-v3
+    ports:
+      - "8080:8080"
+    environment:
+      - GIN_MODE=release        # 改为 debug 查看详细路由日志
+      - PORT=8080
+      - TZ=Asia/Shanghai
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    labels:
+      - "com.waf-lab.description=Cloudflare WAF Learning Lab v3"
+      - "com.waf-lab.version=3.0"

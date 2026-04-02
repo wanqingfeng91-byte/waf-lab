@@ -1,0 +1,24 @@
+# Build artifacts
+waf-lab
+*.exe
+
+# Go
+*.test
+*.out
+vendor/
+
+# Docker
+.dockerignore
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp
+*.log

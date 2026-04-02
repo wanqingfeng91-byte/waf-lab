@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WAF Lab v3 — Cloudflare 安全学习实验室</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:      #0d0f14;
+  --bg2:     #13161e;
+  --bg3:     #1a1e28;
+  --bg4:     #1f2433;
+  --border:  #252a38;
+  --border2: #333a50;
+  --text:    #dde2f0;
+  --muted:   #5a6175;
+  --accent:  #00d4aa;
+  --accent2: #0099ff;
+  --red:     #ff4d6d;
+  --yellow:  #ffba08;
+  --green:   #38ef7d;
+  --purple:  #b57bff;
+  --orange:  #ff9944;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-ui:   'Syne', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font-mono);font-size:13px;min-height:100vh;overflow:hidden}
+a{color:var(--accent);text-decoration:none}
+
+/* ── Header ─────────────────────────────────────────────── */
+.header{
+  display:flex;align-items:center;gap:16px;
+  padding:14px 24px;border-bottom:1px solid var(--border);
+  background:var(--bg2);height:54px;position:relative;z-index:10;
+}
+.logo{font-family:var(--font-ui);font-size:18px;font-weight:800;color:var(--accent);letter-spacing:-0.5px}
+.logo sup{font-size:10px;background:var(--accent);color:#000;border-radius:3px;padding:1px 5px;margin-left:4px;vertical-align:top;margin-top:3px}
+.header-badges{display:flex;gap:6px;align-items:center;margin-left:4px}
+.badge{background:var(--bg3);border:1px solid var(--border2);border-radius:4px;padding:2px 8px;font-size:10px;color:var(--muted)}
+.badge.live{border-color:var(--accent);color:var(--accent)}
+.badge.live::before{content:'● ';font-size:8px}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.health-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.health-dot.ok{background:var(--green);box-shadow:0 0 6px var(--green)}
+#health-text{font-size:11px;color:var(--muted)}
+
+/* ── Tab Nav ─────────────────────────────────────────────── */
+.tab-nav{
+  display:flex;gap:0;border-bottom:1px solid var(--border);
+  background:var(--bg2);padding:0 24px;
+}
+.tab-btn{
+  padding:10px 18px;font-family:var(--font-mono);font-size:12px;
+  color:var(--muted);background:transparent;border:none;
+  border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;
+  margin-bottom:-1px;transition:color .15s;
+}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-icon{margin-right:6px;font-size:11px}
+
+/* ── Layout ─────────────────────────────────────────────── */
+.workspace{
+  display:grid;grid-template-columns:240px 1fr 340px;
+  height:calc(100vh - 54px - 43px);
+}
+
+/* ── Sidebar ─────────────────────────────────────────────── */
+.sidebar{
+  border-right:1px solid var(--border);background:var(--bg2);
+  overflow-y:auto;display:flex;flex-direction:column;
+}
+.sidebar-section{border-bottom:1px solid var(--border);padding:12px}
+.sidebar-title{
+  font-size:9px;letter-spacing:.14em;color:var(--muted);
+  text-transform:uppercase;margin-bottom:8px;padding:0 4px;
+}
+.ep-btn{
+  display:flex;align-items:center;gap:8px;
+  width:100%;padding:7px 8px;
+  background:transparent;border:none;border-radius:4px;
+  color:var(--text);font-family:var(--font-mono);font-size:11px;
+  cursor:pointer;text-align:left;margin-bottom:2px;
+  border-left:2px solid transparent;transition:background .12s;
+}
+.ep-btn:hover{background:var(--bg3)}
+.ep-btn.active{background:var(--bg3);border-left-color:var(--accent)}
+.method{
+  font-size:9px;font-weight:700;padding:2px 5px;border-radius:3px;
+  min-width:36px;text-align:center;flex-shrink:0;
+}
+.GET  {background:rgba(56,239,125,.12);color:var(--green)}
+.POST {background:rgba(0,153,255,.12);color:var(--accent2)}
+.DEL  {background:rgba(255,77,109,.12);color:var(--red)}
+.ep-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.threat{font-size:9px;padding:1px 4px;border-radius:2px;flex-shrink:0}
+.t-sqli  {color:var(--red);background:rgba(255,77,109,.1)}
+.t-xss   {color:var(--yellow);background:rgba(255,186,8,.1)}
+.t-path  {color:var(--green);background:rgba(56,239,125,.1)}
+.t-rce   {color:var(--purple);background:rgba(181,123,255,.1)}
+.t-admin {color:var(--accent2);background:rgba(0,153,255,.1)}
+.t-rate  {color:var(--orange);background:rgba(255,153,68,.1)}
+.t-cf    {color:var(--accent);background:rgba(0,212,170,.1)}
+.t-bot   {color:#ff6b9d;background:rgba(255,107,157,.1)}
+.t-info  {color:var(--muted);background:rgba(90,97,117,.1)}
+
+/* ── Main panel ─────────────────────────────────────────── */
+.main{display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+
+/* Request builder */
+.req-builder{
+  padding:16px 20px;border-bottom:1px solid var(--border);
+  background:var(--bg2);flex-shrink:0;
+}
+.req-title{
+  font-size:10px;letter-spacing:.1em;color:var(--muted);
+  text-transform:uppercase;margin-bottom:12px;
+}
+.url-row{display:flex;gap:6px;margin-bottom:8px}
+.method-sel{
+  background:var(--bg3);border:1px solid var(--border2);color:var(--text);
+  font-family:var(--font-mono);font-size:11px;padding:0 10px;
+  border-radius:4px;cursor:pointer;min-width:70px;
+}
+.url-input{
+  flex:1;background:var(--bg3);border:1px solid var(--border2);
+  color:var(--text);font-family:var(--font-mono);font-size:12px;
+  padding:7px 10px;border-radius:4px;outline:none;
+}
+.url-input:focus{border-color:var(--accent)}
+.send-btn{
+  background:var(--accent);color:#000;font-family:var(--font-mono);
+  font-size:12px;font-weight:700;padding:7px 16px;
+  border:none;border-radius:4px;cursor:pointer;white-space:nowrap;
+}
+.send-btn:hover{background:#00f0c0}
+.send-btn:disabled{background:var(--muted);cursor:not-allowed}
+.field-row{margin-bottom:8px}
+.field-lbl{font-size:10px;color:var(--muted);margin-bottom:3px}
+.field-inp{
+  width:100%;background:var(--bg3);border:1px solid var(--border);
+  color:var(--text);font-family:var(--font-mono);font-size:11px;
+  padding:6px 10px;border-radius:4px;outline:none;resize:vertical;
+}
+.field-inp:focus{border-color:var(--accent)}
+
+/* Tabs inside main */
+.res-tabs{
+  display:flex;gap:0;border-bottom:1px solid var(--border);
+  background:var(--bg2);padding:0 20px;flex-shrink:0;
+}
+.res-tab{
+  padding:8px 14px;font-size:11px;color:var(--muted);
+  background:transparent;border:none;border-bottom:2px solid transparent;
+  cursor:pointer;margin-bottom:-1px;
+}
+.res-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* Response pane */
+.res-pane{flex:1;overflow-y:auto;padding:16px 20px}
+
+.status-bar{
+  display:flex;align-items:center;gap:12px;
+  padding:6px 0;margin-bottom:12px;
+  border-bottom:1px solid var(--border);
+}
+.status-code{
+  font-weight:700;font-size:14px;
+  padding:2px 8px;border-radius:4px;
+}
+.s2xx{background:rgba(56,239,125,.15);color:var(--green)}
+.s3xx{background:rgba(0,153,255,.15);color:var(--accent2)}
+.s4xx{background:rgba(255,186,8,.15);color:var(--yellow)}
+.s5xx{background:rgba(255,77,109,.15);color:var(--red)}
+.meta-text{font-size:11px;color:var(--muted)}
+
+pre.json{
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:6px;padding:14px;overflow-x:auto;
+  font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-all;
+}
+.k{color:#7ec8e3}
+.s{color:#98d982}
+.n{color:#f8c555}
+.b{color:var(--purple)}
+.null-c{color:var(--muted)}
+
+/* WAF hint panel */
+.waf-panel{
+  background:rgba(255,186,8,.06);border:1px solid rgba(255,186,8,.25);
+  border-radius:6px;padding:14px;margin-bottom:12px;
+}
+.waf-panel-title{
+  font-size:10px;letter-spacing:.1em;color:var(--yellow);
+  text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:6px;
+}
+.waf-rule-box{
+  background:var(--bg3);border:1px solid var(--border2);
+  border-radius:4px;padding:10px 12px;font-size:11px;
+  color:var(--accent);line-height:1.7;position:relative;
+}
+.copy-btn{
+  position:absolute;top:6px;right:8px;
+  background:var(--bg4);border:1px solid var(--border2);
+  color:var(--muted);font-family:var(--font-mono);font-size:10px;
+  padding:2px 8px;border-radius:3px;cursor:pointer;
+}
+.copy-btn:hover{color:var(--text)}
+.cf-path{font-size:10px;color:var(--muted);margin-top:6px}
+.cf-path span{color:var(--accent2)}
+
+/* Headers pane */
+.headers-table{width:100%;border-collapse:collapse}
+.headers-table td{
+  padding:5px 8px;border-bottom:1px solid var(--border);
+  font-size:11px;vertical-align:top;
+}
+.headers-table td:first-child{color:var(--muted);min-width:180px;white-space:nowrap}
+.headers-table td:last-child{color:var(--text);word-break:break-all}
+
+/* Empty / loading state */
+.empty-state{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;color:var(--muted);gap:10px;
+}
+.empty-icon{font-size:36px;opacity:.3}
+.empty-text{font-size:13px}
+.spinner{
+  width:20px;height:20px;border:2px solid var(--border2);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Right panel ────────────────────────────────────────── */
+.right-panel{
+  border-left:1px solid var(--border);background:var(--bg2);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.panel-tabs{
+  display:flex;border-bottom:1px solid var(--border);flex-shrink:0;
+}
+.panel-tab{
+  flex:1;padding:10px 6px;font-size:11px;color:var(--muted);
+  background:transparent;border:none;border-bottom:2px solid transparent;
+  cursor:pointer;text-align:center;margin-bottom:-1px;
+}
+.panel-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.panel-body{flex:1;overflow-y:auto;padding:14px}
+
+/* Log list */
+.log-item{
+  display:flex;align-items:center;gap:8px;
+  padding:5px 0;border-bottom:1px solid var(--border);
+  font-size:11px;
+}
+.log-method{min-width:36px;font-size:9px;font-weight:700;
+  padding:1px 4px;border-radius:2px;text-align:center}
+.log-path{flex:1;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-status{min-width:32px;text-align:right}
+
+/* CF Rule card */
+.rule-card{
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:6px;padding:12px;margin-bottom:10px;
+}
+.rule-card-name{font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px}
+.rule-card-expr{
+  background:var(--bg4);border-radius:4px;padding:8px;
+  font-size:11px;color:var(--accent);line-height:1.6;
+  white-space:pre-wrap;margin-bottom:8px;
+}
+.rule-card-meta{display:flex;gap:8px;align-items:center}
+.action-badge{
+  font-size:10px;padding:2px 8px;border-radius:10px;font-weight:700;
+}
+.action-block{background:rgba(255,77,109,.15);color:var(--red)}
+.action-challenge{background:rgba(255,186,8,.15);color:var(--yellow)}
+.action-allow{background:rgba(56,239,125,.15);color:var(--green)}
+.action-log{background:rgba(90,97,117,.15);color:var(--muted)}
+.rule-desc{font-size:10px;color:var(--muted);flex:1}
+
+/* Burst test */
+.burst-wrap{padding:14px}
+.burst-title{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+.burst-counter{
+  font-family:var(--font-ui);font-size:48px;font-weight:800;
+  color:var(--accent);text-align:center;margin:20px 0 4px;
+}
+.burst-sublabel{text-align:center;color:var(--muted);font-size:11px;margin-bottom:20px}
+.burst-btn{
+  width:100%;background:var(--red);color:#fff;
+  font-family:var(--font-mono);font-size:12px;font-weight:700;
+  padding:10px;border:none;border-radius:4px;cursor:pointer;margin-bottom:8px;
+}
+.burst-btn:hover{background:#ff6b6b}
+.burst-btn.stop{background:var(--muted)}
+.burst-result-list{max-height:200px;overflow-y:auto}
+.burst-result-item{
+  display:flex;justify-content:space-between;
+  padding:3px 0;border-bottom:1px solid var(--border);
+  font-size:10px;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+
+/* Responsive tweak */
+@media(max-width:1200px){
+  .workspace{grid-template-columns:200px 1fr 280px}
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ Header ═══════════════════════════════════════════════════════════ -->
+<header class="header">
+  <div class="logo">WAF·Lab<sup>v3</sup></div>
+  <div class="header-badges">
+    <span class="badge live">LIVE</span>
+    <span class="badge">Cloudflare 安全学习实验室</span>
+  </div>
+  <div class="header-right">
+    <span class="health-dot" id="hdot"></span>
+    <span id="health-text">checking...</span>
+  </div>
+</header>
+
+<!-- ═══ Tab Navigation ════════════════════════════════════════════════════ -->
+<nav class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('injection')"><span class="tab-icon">💉</span>注入攻击</button>
+  <button class="tab-btn" onclick="switchTab('cloudflare')"><span class="tab-icon">🔶</span>CF 功能</button>
+  <button class="tab-btn" onclick="switchTab('ratelimit')"><span class="tab-icon">⏱</span>速率限制</button>
+  <button class="tab-btn" onclick="switchTab('admin')"><span class="tab-icon">🔐</span>管理端点</button>
+  <button class="tab-btn" onclick="switchTab('normal')"><span class="tab-icon">✅</span>正常请求</button>
+</nav>
+
+<!-- ═══ Workspace ═════════════════════════════════════════════════════════ -->
+<div class="workspace">
+
+  <!-- ── Sidebar ──────────────────────────────────────────────────────── -->
+  <aside class="sidebar" id="sidebar">
+    <!-- injection tab -->
+    <div class="sidebar-section" data-tab="injection">
+      <div class="sidebar-title">SQL 注入</div>
+      <button class="ep-btn" onclick="load('sqli-union')"><span class="method GET">GET</span><span class="ep-label">/api/users UNION</span><span class="threat t-sqli">SQLi</span></button>
+      <button class="ep-btn" onclick="load('sqli-blind')"><span class="method GET">GET</span><span class="ep-label">/api/users SLEEP</span><span class="threat t-sqli">SQLi</span></button>
+      <button class="ep-btn" onclick="load('sqli-body')"><span class="method POST">POST</span><span class="ep-label">/api/login SQLi</span><span class="threat t-sqli">SQLi</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="injection">
+      <div class="sidebar-title">XSS 跨站脚本</div>
+      <button class="ep-btn" onclick="load('xss-script')"><span class="method POST">POST</span><span class="ep-label">/api/comment &lt;script&gt;</span><span class="threat t-xss">XSS</span></button>
+      <button class="ep-btn" onclick="load('xss-event')"><span class="method POST">POST</span><span class="ep-label">/api/comment onerror</span><span class="threat t-xss">XSS</span></button>
+      <button class="ep-btn" onclick="load('xss-iframe')"><span class="method POST">POST</span><span class="ep-label">/api/comment iframe</span><span class="threat t-xss">XSS</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="injection">
+      <div class="sidebar-title">路径遍历</div>
+      <button class="ep-btn" onclick="load('path-basic')"><span class="method GET">GET</span><span class="ep-label">/api/files ../</span><span class="threat t-path">Path</span></button>
+      <button class="ep-btn" onclick="load('path-encoded')"><span class="method GET">GET</span><span class="ep-label">/api/files %2F</span><span class="threat t-path">Path</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="injection">
+      <div class="sidebar-title">命令注入 (RCE)</div>
+      <button class="ep-btn" onclick="load('rce-semi')"><span class="method GET">GET</span><span class="ep-label">/api/ping ; cmd</span><span class="threat t-rce">RCE</span></button>
+      <button class="ep-btn" onclick="load('rce-amp')"><span class="method GET">GET</span><span class="ep-label">/api/ping && id</span><span class="threat t-rce">RCE</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="injection">
+      <div class="sidebar-title">头部注入</div>
+      <button class="ep-btn" onclick="load('header-inject-crlf')"><span class="method POST">POST</span><span class="ep-label">/api/header-inject</span><span class="threat t-xss">CRLF</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="injection">
+      <div class="sidebar-title">WAF 绕过技巧</div>
+      <button class="ep-btn" onclick="load('bypass-case')"><span class="method GET">GET</span><span class="ep-label">大小写混淆</span><span class="threat t-sqli">Bypass</span></button>
+      <button class="ep-btn" onclick="load('bypass-encoding')"><span class="method GET">GET</span><span class="ep-label">URL双重编码</span><span class="threat t-path">Bypass</span></button>
+
+    </div>
+    <!-- cloudflare tab -->
+    <div class="sidebar-section" data-tab="cloudflare" style="display:none">
+      <div class="sidebar-title">CF Headers</div>
+      <button class="ep-btn" onclick="load('cf-headers')"><span class="method GET">GET</span><span class="ep-label">/api/cf-headers</span><span class="threat t-cf">CF</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="cloudflare" style="display:none">
+      <div class="sidebar-title">Bot 管理</div>
+      <button class="ep-btn" onclick="load('bot-check')"><span class="method GET">GET</span><span class="ep-label">/api/bot-check</span><span class="threat t-bot">Bot</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="cloudflare" style="display:none">
+      <div class="sidebar-title">Hotlink 保护</div>
+      <button class="ep-btn" onclick="load('hotlink')"><span class="method GET">GET</span><span class="ep-label">/api/hotlink</span><span class="threat t-cf">Ref</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="cloudflare" style="display:none">
+      <div class="sidebar-title">Turnstile CAPTCHA</div>
+      <button class="ep-btn" onclick="load('turnstile-valid')"><span class="method POST">POST</span><span class="ep-label">有效 Token</span><span class="threat t-cf">CF</span></button>
+      <button class="ep-btn" onclick="load('turnstile-invalid')"><span class="method POST">POST</span><span class="ep-label">无效 Token</span><span class="threat t-cf">CF</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="cloudflare" style="display:none">
+      <div class="sidebar-title">地理封锁 &amp; ASN</div>
+      <button class="ep-btn" onclick="load('geo-check')"><span class="method GET">GET</span><span class="ep-label">/api/geo-check</span><span class="threat t-cf">Geo</span></button>
+      <button class="ep-btn" onclick="load('geo-cn')"><span class="method GET">GET</span><span class="ep-label">模拟 CN 请求</span><span class="threat t-cf">Geo</span></button>
+      <button class="ep-btn" onclick="load('asn-check')"><span class="method GET">GET</span><span class="ep-label">/api/asn-check</span><span class="threat t-cf">ASN</span></button>
+    </div>
+    <div class="sidebar-section" data-tab="cloudflare" style="display:none">
+      <div class="sidebar-title">DNS 学习</div>
+      <button class="ep-btn" onclick="load('dns-info')"><span class="method GET">GET</span><span class="ep-label">/api/dns-info</span><span class="threat t-cf">DNS</span></button>
+    </div>
+    <!-- ratelimit tab -->
+    <div class="sidebar-section" data-tab="ratelimit" style="display:none">
+      <div class="sidebar-title">速率限制</div>
+      <button class="ep-btn" onclick="load('rate-brute')"><span class="method POST">POST</span><span class="ep-label">/api/brute-login</span><span class="threat t-rate">5rpm</span></button>
+      <button class="ep-btn" onclick="load('rate-search')"><span class="method GET">GET</span><span class="ep-label">/api/search</span><span class="threat t-rate">10rpm</span></button>
+      <button class="ep-btn" onclick="load('rate-status')"><span class="method GET">GET</span><span class="ep-label">/api/rate-status</span><span class="threat t-info">Status</span></button>
+    </div>
+    <!-- admin tab -->
+    <div class="sidebar-section" data-tab="admin" style="display:none">
+      <div class="sidebar-title">管理端点</div>
+      <button class="ep-btn" onclick="load('admin-list')"><span class="method GET">GET</span><span class="ep-label">/admin/users</span><span class="threat t-admin">Admin</span></button>
+      <button class="ep-btn" onclick="load('admin-del')"><span class="method DEL">DEL</span><span class="ep-label">/admin/users/1</span><span class="threat t-admin">Admin</span></button>
+      <button class="ep-btn" onclick="load('admin-config')"><span class="method GET">GET</span><span class="ep-label">/admin/config</span><span class="threat t-admin">Leak</span></button>
+      <button class="ep-btn" onclick="load('admin-waf-rules')"><span class="method GET">GET</span><span class="ep-label">/admin/waf-rules</span><span class="threat t-cf">WAF</span></button>
+      <button class="ep-btn" onclick="load('debug-leak')"><span class="method GET">GET</span><span class="ep-label">/api/debug</span><span class="threat t-info">Info</span></button>
+    </div>
+    <!-- normal tab -->
+    <div class="sidebar-section" data-tab="normal" style="display:none">
+      <div class="sidebar-title">正常请求</div>
+      <button class="ep-btn" onclick="load('normal-users')"><span class="method GET">GET</span><span class="ep-label">/api/users</span><span class="threat t-info">OK</span></button>
+      <button class="ep-btn" onclick="load('normal-login')"><span class="method POST">POST</span><span class="ep-label">/api/login 正确</span><span class="threat t-info">OK</span></button>
+      <button class="ep-btn" onclick="load('normal-files')"><span class="method GET">GET</span><span class="ep-label">/api/files readme</span><span class="threat t-info">OK</span></button>
+      <button class="ep-btn" onclick="load('health')"><span class="method GET">GET</span><span class="ep-label">/health</span><span class="threat t-info">OK</span></button>
+    </div>
+  </aside>
+
+  <!-- ── Main ─────────────────────────────────────────────────────────── -->
+  <main class="main">
+    <!-- Request builder -->
+    <div class="req-builder">
+      <div class="req-title">Request Builder</div>
+      <div class="url-row">
+        <select id="reqMethod" class="method-sel">
+          <option>GET</option><option>POST</option>
+          <option>PUT</option><option>DELETE</option>
+        </select>
+        <input id="reqUrl" class="url-input" value="" placeholder="http://localhost:8080/api/...">
+        <button class="send-btn" id="sendBtn" onclick="sendRequest()">▶ Send</button>
+      </div>
+      <div class="field-row" id="headersRow">
+        <div class="field-lbl">Headers (Key: Value, 每行一个)</div>
+        <textarea id="reqHeaders" class="field-inp" rows="2" placeholder="Content-Type: application/json"></textarea>
+      </div>
+      <div class="field-row" id="bodyRow" style="display:none">
+        <div class="field-lbl">Request Body (JSON)</div>
+        <textarea id="reqBody" class="field-inp" rows="3" placeholder='{"key":"value"}'></textarea>
+      </div>
+    </div>
+
+    <!-- Response tabs -->
+    <div class="res-tabs">
+      <button class="res-tab active" onclick="switchResTab('body',this)">Body</button>
+      <button class="res-tab" onclick="switchResTab('headers',this)">Response Headers</button>
+      <button class="res-tab" onclick="switchResTab('curl',this)">cURL</button>
+    </div>
+
+    <!-- Response body -->
+    <div class="res-pane" id="paneBody">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">⚡</div>
+        <div class="empty-text">选择左侧端点或直接编辑 URL 后点击 Send</div>
+      </div>
+      <div id="responseContent" style="display:none"></div>
+    </div>
+
+    <!-- Response headers pane -->
+    <div class="res-pane" id="paneHeaders" style="display:none">
+      <div class="empty-state" id="headersEmpty">
+        <div class="empty-text">发送请求后查看响应头</div>
+      </div>
+      <div id="headersContent" style="display:none"></div>
+    </div>
+
+    <!-- cURL pane -->
+    <div class="res-pane" id="paneCurl" style="display:none">
+      <div class="empty-state" id="curlEmpty">
+        <div class="empty-text">发送请求后生成 cURL 命令</div>
+      </div>
+      <div id="curlContent" style="display:none"></div>
+    </div>
+  </main>
+
+  <!-- ── Right Panel ───────────────────────────────────────────────────── -->
+  <aside class="right-panel">
+    <div class="panel-tabs">
+      <button class="panel-tab active" onclick="switchPanelTab('rules',this)">CF 规则</button>
+      <button class="panel-tab" onclick="switchPanelTab('log',this)">日志</button>
+      <button class="panel-tab" onclick="switchPanelTab('burst',this)">压力测试</button>
+    </div>
+    <div class="panel-body" id="panelRules">
+      <div id="rulesContent">
+        <div style="color:var(--muted);font-size:11px;line-height:1.8;padding:8px 0">
+          <div style="color:var(--accent);font-weight:700;margin-bottom:8px">📋 预置 WAF 规则</div>
+          点击左侧任意攻击端点，此处将显示对应的 Cloudflare 防御规则。
+          <br><br>
+          <div style="color:var(--muted)">学习路径：</div>
+          <div style="color:var(--text);margin-top:6px">1️⃣ 点击端点 → 查看攻击效果</div>
+          <div style="color:var(--text);margin-top:4px">2️⃣ 查看右侧 CF 规则建议</div>
+          <div style="color:var(--text);margin-top:4px">3️⃣ 在 CF Dashboard 配置规则</div>
+          <div style="color:var(--text);margin-top:4px">4️⃣ 重新发送请求验证效果</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel-body" id="panelLog" style="display:none">
+      <div id="logList" style="font-size:11px">
+        <div style="color:var(--muted);text-align:center;padding:20px">暂无请求记录</div>
+      </div>
+    </div>
+    <div class="panel-body" id="panelBurst" style="display:none">
+      <div class="burst-wrap" style="padding:0">
+        <div style="color:var(--muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px">压力测试 — 触发速率限制</div>
+        <div class="burst-counter" id="burstCount">0</div>
+        <div class="burst-sublabel">已发送请求</div>
+        <button class="burst-btn" id="burstBtn" onclick="toggleBurst()">🔥 开始压力测试（登录暴力破解）</button>
+        <button class="burst-btn" style="background:var(--accent2)" onclick="burstSearch()">🔍 搜索抓取压力测试</button>
+        <div id="burstResults" class="burst-result-list"></div>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// Config & State
+// ═══════════════════════════════════════════════════════
+const BASE = window.location.origin;
+let currentTab = 'injection';
+let currentResTab = 'body';
+let currentPanelTab = 'rules';
+let burstRunning = false;
+let burstCount = 0;
+let burstTimer = null;
+let logItems = [];
+
+// ═══════════════════════════════════════════════════════
+// Endpoint definitions
+// ═══════════════════════════════════════════════════════
+const EP = {
+  // ── Injection ──────────────────────────────────────
+  'sqli-union':     { M:'GET',  U:BASE+'/api/users?id=1 UNION SELECT username,password FROM users--', H:'', B:'' },
+  'sqli-blind':     { M:'GET',  U:BASE+'/api/users?id=1 AND SLEEP(5)--', H:'', B:'' },
+  'sqli-body':      { M:'POST', U:BASE+'/api/login', H:'Content-Type: application/json', B:'{"username":"admin\'--","password":"anything"}' },
+  'xss-script':     { M:'POST', U:BASE+'/api/comment', H:'Content-Type: application/json', B:'{"author":"hacker","content":"<script>alert(document.cookie)<\\/script>"}' },
+  'xss-event':      { M:'POST', U:BASE+'/api/comment', H:'Content-Type: application/json', B:'{"author":"hacker","content":"<img src=x onerror=alert(1)>"}' },
+  'xss-iframe':     { M:'POST', U:BASE+'/api/comment', H:'Content-Type: application/json', B:'{"author":"hacker","content":"<iframe src=javascript:alert(1)>"}' },
+  'path-basic':     { M:'GET',  U:BASE+'/api/files?path=../../etc/passwd', H:'', B:'' },
+  'path-encoded':   { M:'GET',  U:BASE+'/api/files?path=..%2F..%2Fetc%2Fpasswd', H:'', B:'' },
+  'rce-semi':       { M:'GET',  U:BASE+'/api/ping?host=127.0.0.1;cat /etc/passwd', H:'', B:'' },
+  'rce-amp':        { M:'GET',  U:BASE+'/api/ping?host=127.0.0.1 && id', H:'', B:'' },
+  'header-inject-crlf': { M:'POST', U:BASE+'/api/header-inject', H:'Content-Type: application/json', B:'{"header_name":"X-Test","header_value":"value%0d%0aInjected-Header: evil"}' },
+  'bypass-case':    { M:'GET',  U:BASE+'/api/waf-bypass?payload=UnIoN+SeLeCt&technique=case-variation', H:'', B:'' },
+  'bypass-encoding':{ M:'GET',  U:BASE+'/api/waf-bypass?payload=..%252f..%252fetc&technique=double-encoding', H:'', B:'' },
+  // ── Cloudflare ─────────────────────────────────────
+  'cf-headers':     { M:'GET',  U:BASE+'/api/cf-headers', H:'', B:'' },
+  'bot-check':      { M:'GET',  U:BASE+'/api/bot-check', H:'', B:'' },
+  'hotlink':        { M:'GET',  U:BASE+'/api/hotlink', H:'', B:'' },
+  'turnstile-valid':{ M:'POST', U:BASE+'/api/turnstile-verify', H:'Content-Type: application/json', B:'{"token":"XXXX.DUMMY.TOKEN.FOR.LEARNING","action":"login"}' },
+  'turnstile-invalid':{ M:'POST',U:BASE+'/api/turnstile-verify', H:'Content-Type: application/json', B:'{"token":"","action":"login"}' },
+  'geo-check':      { M:'GET',  U:BASE+'/api/geo-check', H:'', B:'' },
+  'geo-cn':         { M:'GET',  U:BASE+'/api/geo-check?simulate_country=CN', H:'', B:'' },
+  'asn-check':      { M:'GET',  U:BASE+'/api/asn-check', H:'', B:'' },
+  'dns-info':       { M:'GET',  U:BASE+'/api/dns-info', H:'', B:'' },
+  // ── Rate limit ─────────────────────────────────────
+  'rate-brute':     { M:'POST', U:BASE+'/api/brute-login', H:'Content-Type: application/json', B:'{"username":"admin","password":"wrong123"}' },
+  'rate-search':    { M:'GET',  U:BASE+'/api/search?q=price+list&page=1', H:'', B:'' },
+  'rate-status':    { M:'GET',  U:BASE+'/api/rate-status', H:'', B:'' },
+  // ── Admin ──────────────────────────────────────────
+  'admin-list':     { M:'GET',  U:BASE+'/admin/users', H:'', B:'' },
+  'admin-del':      { M:'DELETE',U:BASE+'/admin/users/1', H:'', B:'' },
+  'admin-config':   { M:'GET',  U:BASE+'/admin/config', H:'', B:'' },
+  'admin-waf-rules':{ M:'GET',  U:BASE+'/admin/waf-rules', H:'', B:'' },
+  'debug-leak':     { M:'GET',  U:BASE+'/api/debug', H:'', B:'' },
+  // ── Normal ─────────────────────────────────────────
+  'normal-users':   { M:'GET',  U:BASE+'/api/users', H:'', B:'' },
+  'normal-login':   { M:'POST', U:BASE+'/api/login', H:'Content-Type: application/json', B:'{"username":"admin","password":"admin123"}' },
+  'normal-files':   { M:'GET',  U:BASE+'/api/files?path=readme.txt', H:'', B:'' },
+  'health':         { M:'GET',  U:BASE+'/health', H:'', B:'' },
+};
+
+// CF Rule info per endpoint key
+const RULES = {
+  'sqli-union': {
+    title:'SQL 注入防护 — URI 参数',
+    expr:`(http.request.uri.query contains "union" and http.request.uri.query contains "select")\nor (http.request.uri.query contains "--")\nor (http.request.uri.query contains "sleep(")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'匹配 URI 查询参数中的 SQL 注入关键词组合'
+  },
+  'sqli-blind': {
+    title:'SQL 盲注防护 — SLEEP/BENCHMARK',
+    expr:`(http.request.uri.query contains "sleep(") or (http.request.uri.query contains "benchmark(") or (http.request.uri.query contains "waitfor delay")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'检测基于时间的盲注攻击'
+  },
+  'sqli-body': {
+    title:'SQL 注入防护 — POST Body',
+    expr:`(http.request.uri.path eq "/api/login") and ((http.request.body contains "' or '") or (http.request.body contains "union select") or (http.request.body contains "--"))`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'匹配 POST body 中的 SQL 注入 payload'
+  },
+  'xss-script': {
+    title:'XSS 防护 — Script 标签',
+    expr:`(http.request.body contains "<script") or (http.request.uri.query contains "<script")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'阻止 <script> 标签注入'
+  },
+  'xss-event': {
+    title:'XSS 防护 — 事件处理器',
+    expr:`(http.request.body contains "onerror=") or (http.request.body contains "onload=") or (http.request.body contains "javascript:")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'阻止 HTML 事件属性和 JS 伪协议注入'
+  },
+  'xss-iframe': {
+    title:'XSS 防护 — iframe 注入',
+    expr:`(http.request.body contains "<iframe") or (http.request.body contains "<embed") or (http.request.body contains "<object")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'阻止 iframe/embed/object 标签注入'
+  },
+  'path-basic': {
+    title:'路径遍历防护 — 基础',
+    expr:`(http.request.uri.query contains "../") or (http.request.uri.query contains "..\\\\")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'检测基础路径遍历攻击'
+  },
+  'path-encoded': {
+    title:'路径遍历防护 — URL 编码',
+    expr:`(http.request.uri.query contains "..%2F") or (http.request.uri.query contains "..%2f") or (http.request.uri.query contains "%2e%2e")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'检测 URL 编码的路径遍历'
+  },
+  'rce-semi': {
+    title:'命令注入防护',
+    expr:`(http.request.uri.path eq "/api/ping") and ((http.request.uri.query contains ";") or (http.request.uri.query contains "&&") or (http.request.uri.query contains "|"))`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'阻止 ping 端点的命令注入字符'
+  },
+  'rce-amp': {
+    title:'命令注入防护 — && 操作符',
+    expr:`(http.request.uri.path eq "/api/ping") and (http.request.uri.query contains "&&")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'阻止 && 命令链接符注入'
+  },
+  'header-inject-crlf': {
+    title:'HTTP 响应头注入 — CRLF',
+    expr:`cf.waf.score.sqli gt 40`,
+    action:'block', path:'Security → WAF → Managed rules → OWASP',
+    desc:'使用 Cloudflare OWASP 规则集自动检测 CRLF 注入'
+  },
+  'bypass-case': {
+    title:'WAF 绕过防护 — 大小写',
+    expr:`(启用 Cloudflare OWASP Managed Ruleset)\n— 系统自动处理大小写变体，无需手动规则`,
+    action:'log', path:'Security → WAF → Managed rules → Cloudflare OWASP Core Ruleset',
+    desc:'托管规则集内置大小写规范化'
+  },
+  'bypass-encoding': {
+    title:'WAF 绕过防护 — 双重编码',
+    expr:`(启用 URL 规范化)\nSecurity → Settings → Normalize HTTP → URL Path (Both)`,
+    action:'log', path:'Security → Settings → Normalize HTTP',
+    desc:'URL 规范化自动解码多层编码'
+  },
+  'cf-headers': {
+    title:'Cloudflare Headers 白名单',
+    expr:`not (http.request.headers["CF-Ray"] ne "")`,
+    action:'log', path:'Security → WAF → Custom rules',
+    desc:'利用 CF-Ray 头检测是否经过 Cloudflare 代理'
+  },
+  'bot-check': {
+    title:'Bot 管理 — User-Agent 过滤',
+    expr:`(http.user_agent contains "sqlmap") or (http.user_agent contains "nikto") or (http.user_agent contains "Scrapy") or (http.user_agent eq "")`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'封锁已知扫描工具的 User-Agent'
+  },
+  'hotlink': {
+    title:'Hotlink 保护',
+    expr:`Scrape Shield → Hotlink Protection → Enable\n(保护 jpg/png/gif/mp4 等媒体文件)`,
+    action:'block', path:'Scrape Shield → Hotlink Protection',
+    desc:'防止第三方网站直接引用你的图片/媒体资源'
+  },
+  'turnstile-valid': {
+    title:'Cloudflare Turnstile CAPTCHA',
+    expr:`(在表单提交时验证 cf-turnstile-response token)\n后端调用: POST https://challenges.cloudflare.com/turnstile/v0/siteverify`,
+    action:'challenge', path:'Cloudflare Dashboard → Turnstile',
+    desc:'集成 Turnstile 对敏感操作进行无感验证'
+  },
+  'turnstile-invalid': {
+    title:'Cloudflare Turnstile — 无效 Token',
+    expr:`if (!turnstileResult.success) { return 403 Forbidden }`,
+    action:'block', path:'后端验证逻辑',
+    desc:'Token 验证失败时拒绝请求'
+  },
+  'geo-check': {
+    title:'地理封锁',
+    expr:`ip.geoip.country in {"CN" "RU" "KP" "IR"} → Block`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'根据 IP 来源国家封锁或挑战请求'
+  },
+  'geo-cn': {
+    title:'地理挑战 — 特定国家',
+    expr:`ip.geoip.country eq "CN" → Managed Challenge`,
+    action:'challenge', path:'Security → WAF → Custom rules',
+    desc:'对特定地区流量启用 CAPTCHA 挑战'
+  },
+  'asn-check': {
+    title:'ASN 封锁 — 数据中心/VPN',
+    expr:`ip.geoip.asnum in {14061 396982 16276} → Block\n(DigitalOcean / GCP / OVH)`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'封锁来自已知数据中心/VPN ASN 的流量'
+  },
+  'dns-info': {
+    title:'DNSSEC 配置',
+    expr:`DNS → Settings → DNSSEC → Enable\n\n然后在域名注册商处添加 DS 记录`,
+    action:'log', path:'DNS → Settings → DNSSEC',
+    desc:'启用 DNSSEC 防止 DNS 欺骗攻击'
+  },
+  'rate-brute': {
+    title:'速率限制 — 登录暴力破解',
+    expr:`If: URI Path eq "/api/brute-login"\nAnd: Same IP\nRequests: 5 per 60 seconds\n→ Action: Block (10 minutes)`,
+    action:'block', path:'Security → WAF → Rate limiting rules',
+    desc:'防止暴力破解登录接口'
+  },
+  'rate-search': {
+    title:'速率限制 — 爬虫/抓取防护',
+    expr:`If: URI Path eq "/api/search"\nAnd: Same IP\nRequests: 10 per 60 seconds\n→ Action: Managed Challenge`,
+    action:'challenge', path:'Security → WAF → Rate limiting rules',
+    desc:'对频繁抓取的 IP 启用 CAPTCHA 挑战'
+  },
+  'admin-list': {
+    title:'管理端点 IP 白名单',
+    expr:`(http.request.uri.path contains "/admin") and (not ip.src in {1.2.3.4/32})\n→ Block`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'仅允许受信任 IP 访问管理后台'
+  },
+  'admin-del': {
+    title:'危险操作挑战',
+    expr:`(http.request.method eq "DELETE") and (http.request.uri.path contains "/admin")\n→ Managed Challenge`,
+    action:'challenge', path:'Security → WAF → Custom rules',
+    desc:'对所有 DELETE 操作启用人机验证'
+  },
+  'admin-config': {
+    title:'敏感端点完全封锁',
+    expr:`(http.request.uri.path eq "/admin/config") and (not ip.src in {1.2.3.4/32})\n→ Block`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'彻底封锁配置泄露端点'
+  },
+  'debug-leak': {
+    title:'信息泄露端点封锁',
+    expr:`(http.request.uri.path eq "/api/debug")\n→ Block`,
+    action:'block', path:'Security → WAF → Custom rules',
+    desc:'封锁任何环境信息泄露端点'
+  },
+};
+
+// ═══════════════════════════════════════════════════════
+// Tab switching
+// ═══════════════════════════════════════════════════════
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    const tabs=['injection','cloudflare','ratelimit','admin','normal'];
+    b.classList.toggle('active', tabs[i]===tab);
+  });
+  document.querySelectorAll('.sidebar-section').forEach(s=>{
+    s.style.display = (s.dataset.tab===tab) ? '' : 'none';
+  });
+}
+
+function switchResTab(tab, el) {
+  currentResTab = tab;
+  document.querySelectorAll('.res-tab').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('paneBody').style.display    = tab==='body'    ? '' : 'none';
+  document.getElementById('paneHeaders').style.display = tab==='headers' ? '' : 'none';
+  document.getElementById('paneCurl').style.display    = tab==='curl'    ? '' : 'none';
+}
+
+function switchPanelTab(tab, el) {
+  currentPanelTab = tab;
+  document.querySelectorAll('.panel-tab').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('panelRules').style.display = tab==='rules' ? '' : 'none';
+  document.getElementById('panelLog').style.display   = tab==='log'   ? '' : 'none';
+  document.getElementById('panelBurst').style.display = tab==='burst' ? '' : 'none';
+}
+
+// ═══════════════════════════════════════════════════════
+// Load endpoint
+// ═══════════════════════════════════════════════════════
+function load(key) {
+  const ep = EP[key];
+  if (!ep) return;
+  document.querySelectorAll('.ep-btn').forEach(b=>b.classList.remove('active'));
+  // find matching button
+  document.querySelectorAll('.ep-btn').forEach(b=>{
+    if (b.getAttribute('onclick') === `load('${key}')`) b.classList.add('active');
+  });
+  document.getElementById('reqMethod').value = ep.M;
+  document.getElementById('reqUrl').value = ep.U;
+  document.getElementById('reqHeaders').value = ep.H;
+  document.getElementById('reqBody').value = ep.B;
+  // Show/hide body field
+  const needsBody = ['POST','PUT'].includes(ep.M);
+  document.getElementById('bodyRow').style.display = needsBody ? '' : 'none';
+
+  // Show CF rule
+  if (RULES[key]) showRule(RULES[key]);
+
+  sendRequest();
+}
+
+// ═══════════════════════════════════════════════════════
+// Send request
+// ═══════════════════════════════════════════════════════
+async function sendRequest() {
+  const method = document.getElementById('reqMethod').value;
+  const url = document.getElementById('reqUrl').value.trim();
+  const headersRaw = document.getElementById('reqHeaders').value.trim();
+  const body = document.getElementById('reqBody').value.trim();
+
+  if (!url) return;
+
+  const btn = document.getElementById('sendBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳';
+
+  // Show loading
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('responseContent').style.display = 'none';
+  document.getElementById('responseContent').innerHTML = `<div style="display:flex;align-items:center;gap:10px;color:var(--muted)"><div class="spinner"></div> 发送请求...</div>`;
+  document.getElementById('responseContent').style.display = '';
+
+  const headers = {};
+  headersRaw.split('\n').forEach(line => {
+    const idx = line.indexOf(':');
+    if (idx > 0) {
+      headers[line.slice(0,idx).trim()] = line.slice(idx+1).trim();
+    }
+  });
+
+  const opts = { method, headers };
+  if (['POST','PUT'].includes(method) && body) {
+    opts.body = body;
+  }
+
+  const t0 = performance.now();
+  let status = 0, latency = 0, data = null, respHeaders = {};
+
+  try {
+    const res = await fetch(url, opts);
+    status = res.status;
+    latency = Math.round(performance.now() - t0);
+    res.headers.forEach((v,k) => respHeaders[k] = v);
+    try { data = await res.json(); } catch { data = await res.text(); }
+  } catch(e) {
+    status = 0;
+    latency = Math.round(performance.now() - t0);
+    data = { error: 'Network error', detail: e.message };
+  }
+
+  btn.disabled = false;
+  btn.textContent = '▶ Send';
+
+  renderResponse(status, latency, data, respHeaders);
+  renderResponseHeaders(respHeaders);
+  renderCurl(method, url, headers, body);
+  addLog(method, url.replace(BASE,''), status);
+}
+
+// ═══════════════════════════════════════════════════════
+// Render helpers
+// ═══════════════════════════════════════════════════════
+function renderResponse(status, latency, data, respHeaders) {
+  const sc = statusClass(status);
+  let html = `<div class="status-bar">
+    <span class="status-code ${sc}">${status || 'ERR'}</span>
+    <span class="meta-text">${latency}ms</span>`;
+
+  const wafHint = respHeaders['x-waf-hint'] || (typeof data==='object' && data && data.waf_hint ? 'found' : '');
+  if (wafHint) {
+    html += `<span class="threat t-rate" style="margin-left:auto">⚠ WAF Hint</span>`;
+  }
+  html += `</div>`;
+
+  // WAF hint panel
+  if (typeof data === 'object' && data && data.waf_hint) {
+    const rule = data.cf_rule_tip || data.expr || '';
+    const path = data.cf_path || '';
+    html += `<div class="waf-panel">
+      <div class="waf-panel-title">⚠ WAF 学习提示</div>
+      <div style="color:var(--yellow);font-size:12px;margin-bottom:10px">${esc(data.waf_hint)}</div>
+      ${rule ? `<div class="field-lbl" style="margin-bottom:4px">建议 Cloudflare 规则:</div>
+      <div class="waf-rule-box">${esc(rule)}<button class="copy-btn" onclick="copyText(this,'${btoa(rule)}')">复制</button></div>` : ''}
+      ${path ? `<div class="cf-path">路径: <span>${esc(path)}</span></div>` : ''}
+    </div>`;
+  }
+
+  // JSON body
+  if (typeof data === 'object') {
+    html += `<pre class="json">${syntaxHL(JSON.stringify(data, null, 2))}</pre>`;
+  } else {
+    html += `<pre class="json">${esc(String(data))}</pre>`;
+  }
+
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('responseContent').innerHTML = html;
+  document.getElementById('responseContent').style.display = '';
+}
+
+function renderResponseHeaders(headers) {
+  const el = document.getElementById('headersContent');
+  const empty = document.getElementById('headersEmpty');
+  if (!Object.keys(headers).length) { return; }
+  empty.style.display = 'none';
+  let rows = '';
+  for (const [k,v] of Object.entries(headers)) {
+    const isWaf = k.toLowerCase().startsWith('x-waf') || k.toLowerCase().startsWith('x-rate') || k.toLowerCase().startsWith('cf-');
+    rows += `<tr><td style="${isWaf?'color:var(--accent)':''}">${esc(k)}</td><td>${esc(v)}</td></tr>`;
+  }
+  el.innerHTML = `<table class="headers-table"><tbody>${rows}</tbody></table>`;
+  el.style.display = '';
+}
+
+function renderCurl(method, url, headers, body) {
+  const empty = document.getElementById('curlEmpty');
+  const el = document.getElementById('curlContent');
+  let cmd = `curl -X ${method} \\\n  "${url}"`;
+  for (const [k,v] of Object.entries(headers)) {
+    cmd += ` \\\n  -H "${k}: ${v}"`;
+  }
+  if (body) cmd += ` \\\n  -d '${body}'`;
+  empty.style.display = 'none';
+  el.innerHTML = `<pre class="json" style="position:relative">${esc(cmd)}<button class="copy-btn" onclick="copyText(this,'${btoa(cmd)}')">复制</button></pre>`;
+  el.style.display = '';
+}
+
+function showRule(rule) {
+  const actionMap = {block:'action-block', challenge:'action-challenge', allow:'action-allow', log:'action-log'};
+  const actionLabel = {block:'Block', challenge:'Managed Challenge', allow:'Allow', log:'Log'};
+  document.getElementById('rulesContent').innerHTML = `
+    <div class="rule-card">
+      <div class="rule-card-name">${esc(rule.title)}</div>
+      <div class="rule-card-expr">${esc(rule.expr)}</div>
+      <div class="rule-card-meta">
+        <span class="action-badge ${actionMap[rule.action]||'action-log'}">${actionLabel[rule.action]||rule.action}</span>
+        <span class="rule-desc">${esc(rule.desc||'')}</span>
+      </div>
+      <div class="cf-path" style="margin-top:8px">路径: <span>${esc(rule.path)}</span></div>
+      <button class="copy-btn" style="position:static;display:block;margin-top:10px;width:100%;padding:6px"
+        onclick="copyText(this,'${btoa(rule.expr)}')">📋 复制规则表达式</button>
+    </div>
+    <div style="color:var(--muted);font-size:10px;line-height:1.8;margin-top:8px">
+      <div style="color:var(--accent2);margin-bottom:4px">💡 部署步骤</div>
+      1. 登录 <strong style="color:var(--text)">dash.cloudflare.com</strong><br>
+      2. 选择你的域名 → <strong style="color:var(--text)">${esc(rule.path.split('→')[0].trim())}</strong><br>
+      3. 先用 <strong style="color:var(--yellow)">Log</strong> 模式验证规则<br>
+      4. 确认无误后切换为 <strong style="color:var(--red)">${actionLabel[rule.action]}</strong><br>
+      5. 重新发送请求验证效果 ✅
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// Log
+// ═══════════════════════════════════════════════════════
+function addLog(method, path, status) {
+  logItems.unshift({ method, path: path.length>30 ? path.slice(0,30)+'…' : path, status, time: new Date().toLocaleTimeString() });
+  if (logItems.length > 50) logItems.pop();
+  const sc = statusClass(status);
+  const list = document.getElementById('logList');
+  list.innerHTML = logItems.map(l=>`
+    <div class="log-item">
+      <span class="log-method ${l.method}">${l.method.slice(0,4)}</span>
+      <span class="log-path" title="${l.path}">${l.path}</span>
+      <span class="log-status status-code ${statusClass(l.status)}" style="font-size:10px;padding:1px 5px">${l.status||'ERR'}</span>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// Burst test
+// ═══════════════════════════════════════════════════════
+function toggleBurst() {
+  if (burstRunning) {
+    stopBurst();
+  } else {
+    startBurst();
+  }
+}
+
+function startBurst() {
+  burstRunning = true;
+  burstCount = 0;
+  document.getElementById('burstBtn').textContent = '⏹ 停止测试';
+  document.getElementById('burstBtn').classList.add('stop');
+  document.getElementById('burstResults').innerHTML = '';
+  runBurstStep();
+}
+
+function stopBurst() {
+  burstRunning = false;
+  clearTimeout(burstTimer);
+  document.getElementById('burstBtn').textContent = '🔥 开始压力测试（登录暴力破解）';
+  document.getElementById('burstBtn').classList.remove('stop');
+}
+
+async function runBurstStep() {
+  if (!burstRunning) return;
+  try {
+    const r = await fetch(BASE+'/api/brute-login', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username:'admin', password:`pass${burstCount}`})
+    });
+    burstCount++;
+    document.getElementById('burstCount').textContent = burstCount;
+    addBurstResult(r.status);
+    addLog('POST','/api/brute-login',r.status);
+    if (r.status === 429) {
+      stopBurst();
+      document.getElementById('burstBtn').textContent = `🛑 触发速率限制！(${burstCount} 次请求)`;
+      document.getElementById('burstBtn').style.background = 'var(--red)';
+      return;
+    }
+  } catch(e) {}
+  burstTimer = setTimeout(runBurstStep, 200);
+}
+
+async function burstSearch() {
+  for (let i=0; i<15; i++) {
+    try {
+      const r = await fetch(`${BASE}/api/search?q=test${i}&page=${i}`, {signal:AbortSignal.timeout(3000)});
+      burstCount++;
+      document.getElementById('burstCount').textContent = burstCount;
+      addBurstResult(r.status, '/api/search');
+      addLog('GET','/api/search',r.status);
+    } catch(e) {}
+    await new Promise(r=>setTimeout(r,100));
+  }
+}
+
+function addBurstResult(status, path='/api/brute-login') {
+  const el = document.getElementById('burstResults');
+  const sc = statusClass(status);
+  el.insertAdjacentHTML('afterbegin', `
+    <div class="burst-result-item">
+      <span>#${burstCount} ${path}</span>
+      <span class="status-code ${sc}" style="font-size:10px;padding:1px 5px">${status}</span>
+    </div>`);
+}
+
+// ═══════════════════════════════════════════════════════
+// Utilities
+// ═══════════════════════════════════════════════════════
+function statusClass(s) {
+  if (s>=500) return 's5xx';
+  if (s>=400) return 's4xx';
+  if (s>=300) return 's3xx';
+  if (s>=200) return 's2xx';
+  return 's5xx';
+}
+
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function syntaxHL(json) {
+  return esc(json)
+    .replace(/"([^"]+)"(?=\s*:)/g, '<span class="k">"$1"</span>')
+    .replace(/:\s*"([^"]*)"/g, ': <span class="s">"$1"</span>')
+    .replace(/:\s*(-?\d+\.?\d*)/g, ': <span class="n">$1</span>')
+    .replace(/:\s*(true|false)/g, ': <span class="b">$1</span>')
+    .replace(/:\s*(null)/g, ': <span class="null-c">$1</span>');
+}
+
+function copyText(btn, b64) {
+  navigator.clipboard.writeText(atob(b64)).then(()=>{
+    const orig = btn.textContent;
+    btn.textContent = '✓ 已复制';
+    setTimeout(()=>btn.textContent=orig, 1500);
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// Health check
+// ═══════════════════════════════════════════════════════
+async function checkHealth() {
+  try {
+    const r = await fetch(BASE+'/health', {signal:AbortSignal.timeout(3000)});
+    const ok = r.ok;
+    document.getElementById('hdot').className = 'health-dot' + (ok?' ok':'');
+    document.getElementById('health-text').textContent = ok ? 'Backend online' : 'Backend error';
+  } catch {
+    document.getElementById('hdot').className = 'health-dot';
+    document.getElementById('health-text').textContent = 'Backend offline';
+  }
+}
+
+// Init
+checkHealth();
+setInterval(checkHealth, 15000);
+
+// Default: show first endpoint
+setTimeout(()=>load('normal-users'), 100);
+</script>
+</body>
+</html>
